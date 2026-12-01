@@ -114,6 +114,35 @@ func TestResize(t *testing.T) {
 	}
 }
 
+func TestPlaceholderDoesNotResizeOutOfRangeDimensions(t *testing.T) {
+	options := ServerOptions{
+		EnablePlaceholder: true,
+		PlaceholderImage:  []byte("invalid placeholder"),
+	}
+	ts := httptest.NewServer(ImageMiddleware(options)(Resize))
+	defer ts.Close()
+
+	res, err := http.Post(ts.URL+"/resize?width=100000&height=100000", "image/jpeg", bytes.NewReader([]byte("not an image")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("Expected HTTP 400, got %d", res.StatusCode)
+	}
+	if res.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("Expected a JSON response, got %q", res.Header.Get("Content-Type"))
+	}
+	if !strings.Contains(string(body), "Cannot process the image due to missing or invalid params") {
+		t.Fatalf("Expected the original processing error, got %s", body)
+	}
+}
+
 func TestPipelineSVGResponseIsNotEchoed(t *testing.T) {
 	operations := `[{"operation":"crop","ignore_failure":true,"params":{}}]`
 	ts := testServer(controller(Pipeline))

@@ -80,6 +80,11 @@ func replyWithPlaceholder(req *http.Request, w http.ResponseWriter, errCaller Er
 		return err
 	}
 
+	if err = validateImageOptions(ImageOptions{Width: bimgOptions.Width, Height: bimgOptions.Height}); err != nil {
+		sendErrorResponse(w, errCaller.HTTPCode(), errCaller)
+		return errCaller
+	}
+
 	// Resize placeholder to expected output
 	buf, err := bimg.Resize(o.PlaceholderImage, bimgOptions)
 	if err != nil {
