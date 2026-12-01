@@ -109,6 +109,13 @@ func validateImage(next http.Handler, o ServerOptions) http.Handler {
 			return
 		}
 
+		if o.Mount == "" {
+			if _, present := r.URL.Query()["file"]; present {
+				ErrorReply(r, w, ErrInvalidFilePath, o)
+				return
+			}
+		}
+
 		next.ServeHTTP(w, r)
 	})
 }

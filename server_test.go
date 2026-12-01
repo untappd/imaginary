@@ -337,6 +337,18 @@ func TestInvalidRemoteHTTPSource(t *testing.T) {
 	}
 }
 
+func TestFileSourceRequiresMount(t *testing.T) {
+	handler := ImageMiddleware(ServerOptions{EnableURLSource: true})(Crop)
+	for _, query := range []string{"file=testdata/large.jpg", "file=missing.jpg", "file=&url=http://example.invalid"} {
+		req := httptest.NewRequest(http.MethodGet, "/crop?"+query, nil)
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != http.StatusBadRequest || resp.Body.String() != string(ErrInvalidFilePath.JSON()) {
+			t.Errorf("%s: got %d %s", query, resp.Code, resp.Body.String())
+		}
+	}
+}
+
 func TestMountDirectory(t *testing.T) {
 	opts := ServerOptions{Mount: "testdata"}
 	fn := ImageMiddleware(opts)(Crop)
