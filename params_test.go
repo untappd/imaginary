@@ -280,6 +280,23 @@ func TestBuildParamsFromOperation(t *testing.T) {
 	}
 }
 
+func TestImageOptionLimits(t *testing.T) {
+	tests := []struct {
+		name  string
+		query url.Values
+	}{
+		{"dimension", url.Values{"width": []string{"100000"}}},
+		{"zoom factor", url.Values{"factor": []string{"1000"}}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := buildParamsFromQuery(test.query); err == nil {
+				t.Fatal("Expected parameter limit error")
+			}
+		})
+	}
+}
+
 func TestCoerceTypeFns(t *testing.T) {
 	t.Run("coerceTypeInt", func(t *testing.T) {
 		cases := []struct {

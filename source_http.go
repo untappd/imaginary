@@ -2,15 +2,17 @@ package main
 
 import (
 	"fmt"
-	"io/ioutil"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const ImageSourceTypeHTTP ImageSourceType = "http"
 const URLQueryKey = "url"
+const remoteFetchTimeout = 30 * time.Second
 
 type HTTPImageSource struct {
 	Config *SourceConfig
@@ -39,7 +41,7 @@ func (s *HTTPImageSource) GetImage(req *http.Request) ([]byte, error) {
 }
 
 func (s *HTTPImageSource) fetchImage(url *url.URL, ireq *http.Request) ([]byte, error) {
-	client := http.Client{Transport: imageOrigins(s.Config.AllowedOrigins)}
+	client := http.Client{Transport: imageOrigins(s.Config.AllowedOrigins), Timeout: remoteFetchTimeout}
 	// Check remote image size by fetching HTTP Headers
 	if s.Config.MaxAllowedSize > 0 {
 		req := newHTTPRequest(s, ireq, http.MethodHead, url)
@@ -48,13 +50,13 @@ func (s *HTTPImageSource) fetchImage(url *url.URL, ireq *http.Request) ([]byte, 
 			return nil, fmt.Errorf("error fetching remote http image headers: %v", err)
 		}
 		_ = res.Body.Close()
-		if res.StatusCode < 200 && res.StatusCode > 206 {
+		if res.StatusCode < 200 || res.StatusCode > 206 {
 			return nil, NewError(fmt.Sprintf("error fetching remote http image headers: (status=%d) (url=%s)", res.StatusCode, req.URL.String()), res.StatusCode)
 		}
 
-		contentLength, _ := strconv.Atoi(res.Header.Get("Content-Length"))
-		if contentLength > s.Config.MaxAllowedSize {
-			return nil, fmt.Errorf("Content-Length %d exceeds maximum allowed %d bytes", contentLength, s.Config.MaxAllowedSize)
+		contentLength, _ := strconv.ParseInt(res.Header.Get("Content-Length"), 10, 64)
+		if contentLength > int64(s.Config.MaxAllowedSize) {
+			return nil, NewError(fmt.Sprintf("Content-Length %d exceeds maximum allowed %d bytes", contentLength, s.Config.MaxAllowedSize), http.StatusRequestEntityTooLarge)
 		}
 	}
 
@@ -69,10 +71,18 @@ func (s *HTTPImageSource) fetchImage(url *url.URL, ireq *http.Request) ([]byte, 
 		return nil, NewError(fmt.Sprintf("error fetching remote http image: (status=%d) (url=%s)", res.StatusCode, req.URL.String()), res.StatusCode)
 	}
 
+	limit := s.Config.maxImageSize()
+	if res.ContentLength > limit {
+		return nil, NewError(fmt.Sprintf("Content-Length %d exceeds maximum allowed %d bytes", res.ContentLength, limit), http.StatusRequestEntityTooLarge)
+	}
+
 	// Read the body
-	buf, err := ioutil.ReadAll(res.Body)
+	buf, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("unable to create image from response body: %s (url=%s)", req.URL.String(), err)
+	}
+	if int64(len(buf)) > limit {
+		return nil, NewError(fmt.Sprintf("Image exceeds maximum allowed %d bytes", limit), http.StatusRequestEntityTooLarge)
 	}
 	return buf, nil
 }

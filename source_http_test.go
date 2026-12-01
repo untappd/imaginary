@@ -1,10 +1,10 @@
 package main
 
 import (
-	"io/ioutil"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 )
 
@@ -15,7 +15,7 @@ func TestHttpImageSource(t *testing.T) {
 	var body []byte
 	var err error
 
-	buf, _ := ioutil.ReadFile(fixtureImage)
+	buf, _ := os.ReadFile(fixtureImage)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(buf)
 	}))
@@ -44,7 +44,7 @@ func TestHttpImageSource(t *testing.T) {
 }
 
 func TestHttpImageSourceAllowedOrigin(t *testing.T) {
-	buf, _ := ioutil.ReadFile(fixtureImage)
+	buf, _ := os.ReadFile(fixtureImage)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(buf)
 	}))
@@ -267,11 +267,55 @@ func TestHttpImageSourceError(t *testing.T) {
 	fakeHandler(w, r)
 }
 
+func TestHttpImageSourceHeadNotFound(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+	}))
+	defer ts.Close()
+
+	source := NewHTTPImageSource(&SourceConfig{
+		AllowedOrigins: parseOrigins(ts.URL),
+		MaxAllowedSize: 10,
+	})
+	req := httptest.NewRequest(http.MethodGet, "http://foo/bar?url="+ts.URL, nil)
+	_, err := source.GetImage(req)
+	if err == nil {
+		t.Fatal("Expected HEAD 404 to fail the remote fetch")
+	}
+}
+
+func TestHttpImageSourceLimitsChunkedBody(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		_, _ = w.Write([]byte("01234567890"))
+	}))
+	defer ts.Close()
+
+	source := NewHTTPImageSource(&SourceConfig{
+		AllowedOrigins: parseOrigins(ts.URL),
+		MaxAllowedSize: 10,
+	})
+	req := httptest.NewRequest(http.MethodGet, "http://foo/bar?url="+ts.URL, nil)
+	_, err := source.GetImage(req)
+	sourceErr, ok := err.(Error)
+	if !ok || sourceErr.HTTPCode() != http.StatusRequestEntityTooLarge {
+		t.Fatalf("Expected HTTP 413 for oversized streamed response, got %v", err)
+	}
+}
+
 func TestHttpImageSourceExceedsMaximumAllowedLength(t *testing.T) {
 	var body []byte
 	var err error
 
-	buf, _ := ioutil.ReadFile(fixture1024Bytes)
+	buf, _ := os.ReadFile(fixture1024Bytes)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(buf)
 	}))

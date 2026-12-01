@@ -12,6 +12,15 @@ import (
 	"github.com/h2non/bimg"
 )
 
+const (
+	maxImageDimension       = 16384
+	maxImagePixels    int64 = 100000000
+	maxZoomFactor           = 10
+	maxSigma                = 100.0
+	maxDPI                  = 1200
+	maxInt32                = 1<<31 - 1
+)
+
 var ErrUnsupportedValue = errors.New("unsupported value")
 
 // Coercion is the type that type coerces a parameter and defines the appropriate field on ImageOptions
@@ -63,6 +72,9 @@ func coerceTypeInt(param interface{}) (int, error) {
 	}
 
 	if v, ok := param.(float64); ok {
+		if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > maxInt32 {
+			return 0, ErrUnsupportedValue
+		}
 		return int(v), nil
 	}
 
@@ -75,6 +87,9 @@ func coerceTypeInt(param interface{}) (int, error) {
 
 func coerceTypeFloat(param interface{}) (float64, error) {
 	if v, ok := param.(float64); ok {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return 0, ErrUnsupportedValue
+		}
 		return v, nil
 	}
 
@@ -361,7 +376,7 @@ func buildParamsFromOperation(op PipelineOperation) (ImageOptions, error) {
 		}
 	}
 
-	return options, nil
+	return options, validateImageOptions(options)
 }
 
 // buildParamsFromQuery builds the ImageOptions type from untyped parameters
@@ -385,7 +400,41 @@ func buildParamsFromQuery(query url.Values) (ImageOptions, error) {
 		}
 	}
 
-	return options, nil
+	return options, validateImageOptions(options)
+}
+
+func validateImageOptions(o ImageOptions) error {
+	dimensions := []struct {
+		name  string
+		value int
+	}{
+		{"width", o.Width},
+		{"height", o.Height},
+		{"areawidth", o.AreaWidth},
+		{"areaheight", o.AreaHeight},
+		{"textwidth", o.TextWidth},
+		{"top", o.Top},
+		{"left", o.Left},
+		{"margin", o.Margin},
+	}
+	for _, dimension := range dimensions {
+		if dimension.value < 0 || dimension.value > maxImageDimension {
+			return fmt.Errorf("%s must be between 0 and %d", dimension.name, maxImageDimension)
+		}
+	}
+	if int64(o.Width)*int64(o.Height) > maxImagePixels {
+		return fmt.Errorf("width*height must not exceed %d pixels", maxImagePixels)
+	}
+	if o.Factor < 0 || o.Factor > maxZoomFactor {
+		return fmt.Errorf("factor must be between 0 and %d", maxZoomFactor)
+	}
+	if math.IsNaN(o.Sigma) || math.IsInf(o.Sigma, 0) || o.Sigma > maxSigma {
+		return fmt.Errorf("sigma must not exceed %g", maxSigma)
+	}
+	if o.DPI < 0 || o.DPI > maxDPI {
+		return fmt.Errorf("dpi must be between 0 and %d", maxDPI)
+	}
+	return nil
 }
 
 func parseBool(val string) (bool, error) {
@@ -402,6 +451,12 @@ func parseInt(param string) (int, error) {
 	}
 
 	f, err := parseFloat(param)
+	if err != nil {
+		return 0, err
+	}
+	if f > maxInt32 {
+		return 0, ErrUnsupportedValue
+	}
 	return int(math.Floor(f + 0.5)), err
 }
 
@@ -411,6 +466,9 @@ func parseFloat(param string) (float64, error) {
 	}
 
 	val, err := strconv.ParseFloat(param, 64)
+	if math.IsNaN(val) || math.IsInf(val, 0) {
+		return 0, ErrUnsupportedValue
+	}
 	return math.Abs(val), err
 }
 

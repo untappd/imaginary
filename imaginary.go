@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"net/url"
 	"os"
@@ -114,7 +113,7 @@ type URLSignature struct {
 
 func main() {
 	flag.Usage = func() {
-		_, _ = fmt.Fprint(os.Stderr, usage, Version, runtime.NumCPU())
+		_, _ = fmt.Fprintf(os.Stderr, usage, Version, runtime.NumCPU())
 	}
 	flag.Parse()
 
@@ -186,7 +185,7 @@ func main() {
 
 	// Read placeholder image, if required
 	if *aPlaceholder != "" {
-		buf, err := ioutil.ReadFile(*aPlaceholder)
+		buf, err := os.ReadFile(*aPlaceholder)
 		if err != nil {
 			exitWithError("cannot start the server: %s", err)
 		}

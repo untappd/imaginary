@@ -5,6 +5,8 @@ import (
 	"net/url"
 )
 
+const defaultMaxImageSize int64 = 64 << 20
+
 type ImageSourceType string
 type ImageSourceFactoryFunction func(*SourceConfig) ImageSource
 
@@ -16,6 +18,13 @@ type SourceConfig struct {
 	ForwardHeaders []string
 	AllowedOrigins []*url.URL
 	MaxAllowedSize int
+}
+
+func (c *SourceConfig) maxImageSize() int64 {
+	if c.MaxAllowedSize > 0 {
+		return int64(c.MaxAllowedSize)
+	}
+	return defaultMaxImageSize
 }
 
 var imageSourceMap = make(map[ImageSourceType]ImageSource)

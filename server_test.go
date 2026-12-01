@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path"
 	"strings"
@@ -28,7 +28,7 @@ func TestIndex(t *testing.T) {
 		t.Fatalf("Invalid response status: %s", res.Status)
 	}
 
-	body, err := ioutil.ReadAll(res.Body)
+	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestCrop(t *testing.T) {
 		t.Fatal("Empty content length response")
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +89,14 @@ func TestResize(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("Invalid response status: %s", res.Status)
 	}
+	if res.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("Missing X-Content-Type-Options nosniff header")
+	}
+	if res.Header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
+		t.Error("Missing restrictive Content-Security-Policy header")
+	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +111,59 @@ func TestResize(t *testing.T) {
 
 	if bimg.DetermineImageTypeName(image) != "jpeg" {
 		t.Fatalf("Invalid image type")
+	}
+}
+
+func TestPipelineSVGResponseIsNotEchoed(t *testing.T) {
+	operations := `[{"operation":"crop","ignore_failure":true,"params":{}}]`
+	ts := testServer(controller(Pipeline))
+	defer ts.Close()
+
+	input := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
+	res, err := http.Post(ts.URL+"/pipeline?operations="+url.QueryEscape(operations), "image/svg+xml", bytes.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode == http.StatusOK {
+		t.Fatalf("Unexpected successful response")
+	}
+	if res.Header.Get("Content-Type") == "" {
+		t.Fatal("Response Content-Type is empty")
+	}
+	if bytes.Equal(body, input) {
+		t.Fatal("Response echoed the submitted SVG")
+	}
+}
+
+func TestImageDimensionLimitsReturnBadRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		op   Operation
+	}{
+		{"enlarge dimension cap", "/enlarge?width=100000&height=100000", Enlarge},
+		{"zoom factor cap", "/zoom?factor=1000", Zoom},
+		{"derived output pixel cap", "/resize?width=15000", Resize},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ts := testServer(controller(test.op))
+			defer ts.Close()
+			res, err := http.Post(ts.URL+test.path, "image/jpeg", readFile("large.jpg"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusBadRequest {
+				t.Fatalf("Expected 400 response, received %d", res.StatusCode)
+			}
+		})
 	}
 }
 
@@ -123,7 +182,7 @@ func TestEnlarge(t *testing.T) {
 		t.Fatalf("Invalid response status: %s", res.Status)
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +215,7 @@ func TestExtract(t *testing.T) {
 		t.Fatalf("Invalid response status: %s", res.Status)
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +267,7 @@ func TestTypeAuto(t *testing.T) {
 			t.Fatal("Empty content length response")
 		}
 
-		image, err := ioutil.ReadAll(res.Body)
+		image, err := io.ReadAll(res.Body)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +294,7 @@ func TestFit(t *testing.T) {
 	var err error
 
 	buf := readFile("large.jpg")
-	original, _ := ioutil.ReadAll(buf)
+	original, _ := io.ReadAll(buf)
 	err = assertSize(original, 1920, 1080)
 	if err != nil {
 		t.Errorf("Reference image expecations weren't met")
@@ -254,7 +313,7 @@ func TestFit(t *testing.T) {
 		t.Fatalf("Invalid response status: %s", res.Status)
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +335,7 @@ func TestFit(t *testing.T) {
 func TestRemoteHTTPSource(t *testing.T) {
 
 	tsImage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		buf, _ := ioutil.ReadFile("testdata/large.jpg")
+		buf, _ := os.ReadFile("testdata/large.jpg")
 		_, _ = w.Write(buf)
 	}))
 	defer tsImage.Close()
@@ -296,7 +355,7 @@ func TestRemoteHTTPSource(t *testing.T) {
 		t.Fatalf("Invalid response status: %d", res.StatusCode)
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +425,7 @@ func TestMountDirectory(t *testing.T) {
 		t.Fatalf("Invalid response status: %d", res.StatusCode)
 	}
 
-	image, err := ioutil.ReadAll(res.Body)
+	image, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +477,7 @@ func TestMountInvalidPath(t *testing.T) {
 
 func controller(op Operation) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		buf, _ := ioutil.ReadAll(r.Body)
+		buf, _ := io.ReadAll(r.Body)
 		imageHandler(w, r, buf, op, ServerOptions{})
 	}
 }

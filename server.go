@@ -2,15 +2,15 @@ package main
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"net/url"
-	"log"
 	"os"
 	"os/signal"
-	"syscall"
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -85,14 +85,11 @@ func Server(o ServerOptions) {
 	log.Print("Graceful shutdown")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer func() {
-		// extra handling here
-		cancel()
-	}()
-
 	if err := server.Shutdown(ctx); err != nil {
+		cancel()
 		log.Fatalf("Server Shutdown Failed:%+v", err)
 	}
+	cancel()
 }
 
 func listenAndServe(s *http.Server, o ServerOptions) error {

@@ -105,6 +105,10 @@ func imageHandler(w http.ResponseWriter, r *http.Request, buf []byte, operation 
 		ErrorReply(r, w, NewError("Error while processing parameters, "+err.Error(), http.StatusBadRequest), o)
 		return
 	}
+	if ImageType(opts.Type) == bimg.SVG || ImageType(opts.Type) == bimg.PDF {
+		ErrorReply(r, w, ErrOutputFormat, o)
+		return
+	}
 
 	vary := ""
 	if opts.Type == "auto" {
@@ -121,14 +125,29 @@ func imageHandler(w http.ResponseWriter, r *http.Request, buf []byte, operation 
 		ErrorReply(r, w, NewError("Error while processing the image: "+err.Error(), http.StatusBadRequest), o)
 		return
 	}
+	if !isAllowedOutputMimeType(image.Mime) {
+		ErrorReply(r, w, ErrOutputFormat, o)
+		return
+	}
 
 	// Expose Content-Length response header
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Length", strconv.Itoa(len(image.Body)))
 	w.Header().Set("Content-Type", image.Mime)
 	if vary != "" {
 		w.Header().Set("Vary", vary)
 	}
 	_, _ = w.Write(image.Body)
+}
+
+func isAllowedOutputMimeType(mimeType string) bool {
+	switch mimeType {
+	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/tiff", "image/avif", "image/heif", "application/json":
+		return true
+	default:
+		return false
+	}
 }
 
 func formController(w http.ResponseWriter, r *http.Request) {
