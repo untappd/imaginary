@@ -6,6 +6,8 @@ ARG LIBVIPS_VERSION=8.10.0
 ARG GOLANGCILINT_VERSION=1.29.0
 
 # Installs libvips + required libraries
+RUN sed -i -e "s|deb.debian.org|archive.debian.org|g" -e "s|security.debian.org|archive.debian.org|g" -e "/buster-updates/d" /etc/apt/sources.list
+
 RUN DEBIAN_FRONTEND=noninteractive \
   apt-get update && \
   apt-get install --no-install-recommends -y \
@@ -75,6 +77,8 @@ COPY --from=builder /go/bin/imaginary /usr/local/bin/imaginary
 COPY --from=builder /etc/ssl/certs /etc/ssl/certs
 
 # Install runtime dependencies
+RUN sed -i -e "s|deb.debian.org|archive.debian.org|g" -e "s|security.debian.org|archive.debian.org|g" -e "/buster-updates/d" /etc/apt/sources.list
+
 RUN DEBIAN_FRONTEND=noninteractive \
   apt-get update && \
   apt-get install --no-install-recommends -y \
