@@ -1,7 +1,8 @@
 package main
 
 import (
-	"io/ioutil"
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -43,9 +44,47 @@ func TestBodyImageSource(t *testing.T) {
 	w := httptest.NewRecorder()
 	fakeHandler(w, r)
 
-	buf, _ := ioutil.ReadFile(fixtureFile)
+	buf, _ := os.ReadFile(fixtureFile)
 	if len(body) != len(buf) {
 		t.Error("Invalid response body")
+	}
+}
+
+func TestBodyImageSourceRawBodyLimit(t *testing.T) {
+	source := NewBodyImageSource(&SourceConfig{MaxAllowedSize: 10})
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader([]byte("01234567890")))
+	req.ContentLength = -1
+
+	_, err := source.GetImage(req)
+	sourceErr, ok := err.(Error)
+	if !ok || sourceErr.HTTPCode() != http.StatusRequestEntityTooLarge {
+		t.Fatalf("Expected HTTP 413, got %v", err)
+	}
+}
+
+func TestBodyImageSourceMultipartBodyLimit(t *testing.T) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile(formFieldName, "large.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("01234567890")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	source := NewBodyImageSource(&SourceConfig{MaxAllowedSize: 10})
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body.Bytes()))
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.ContentLength = -1
+
+	_, err = source.GetImage(req)
+	sourceErr, ok := err.(Error)
+	if !ok || sourceErr.HTTPCode() != http.StatusRequestEntityTooLarge {
+		t.Fatalf("Expected HTTP 413, got %v", err)
 	}
 }
 
@@ -71,7 +110,7 @@ func testReadBody(t *testing.T) {
 	w := httptest.NewRecorder()
 	fakeHandler(w, r)
 
-	buf, _ := ioutil.ReadFile(fixtureFile)
+	buf, _ := os.ReadFile(fixtureFile)
 	if len(body) != len(buf) {
 		t.Error("Invalid response body")
 	}

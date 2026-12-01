@@ -1,45 +1,54 @@
+version = '2'
+
 [run]
-    concurrency = 4
-    tests = false
-
-[linters-settings]
-    [linters-settings.gocyclo]
-        min-complexity = 20
-
-    [linters-settings.goconst]
-        min-len = 2
-        min-occurrences = 2
-
-    [linters-settings.misspell]
-        locale = "US"
+concurrency = 4
+tests = false
 
 [linters]
-    # White-listing, to be more CI safe.
-    disable-all = true
+default = 'none'
+enable = [
+  'gocritic',
+  'gocyclo',
+  'gosec',
+  'govet',
+  'ineffassign',
+  'misspell',
+  'staticcheck',
+  'unconvert',
+  'unparam',
+  'unused'
+]
 
-    # @see https://github.com/golangci/golangci-lint#enabled-by-default-linters
-    enable = [
-        "staticcheck",
-        "gosimple",
-        "ineffassign",
-        "typecheck",
-        "govet",
-#        "errcheck",
-        "unused",
-        "structcheck",
-        "varcheck",
-        "deadcode",
+[linters.settings]
+[linters.settings.goconst]
+min-len = 2
+min-occurrences = 2
 
-        "stylecheck",
-        "gosec",
-        "interfacer",
-        "unconvert",
-#        "goconst",
-        "gocyclo",
-#        "maligned",
-        "depguard",
-        "misspell",
-        "unparam",
-        "scopelint", # Would like to ignore *_test.go files, but can't atm.
-        "gocritic",
-    ]
+[linters.settings.gocyclo]
+min-complexity = 20
+
+[linters.settings.misspell]
+locale = 'US'
+
+[linters.exclusions]
+generated = 'lax'
+presets = [
+  'comments',
+  'common-false-positives',
+  'legacy',
+  'std-error-handling'
+]
+paths = [
+  'third_party$',
+  'builtin$',
+  'examples$'
+]
+
+[formatters]
+[formatters.exclusions]
+generated = 'lax'
+paths = [
+  'third_party$',
+  'builtin$',
+  'examples$'
+]

@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"net/url"
 	"os"
@@ -32,7 +31,7 @@ var (
 	aEnableURLSignature = flag.Bool("enable-url-signature", false, "Enable URL signature (URL-safe Base64-encoded HMAC digest)")
 	aURLSignatureKey    = flag.String("url-signature-key", "", "The URL signature key (32 characters minimum)")
 	aAllowedOrigins     = flag.String("allowed-origins", "", "Restrict remote image source processing to certain origins (separated by commas). Note: Origins are validated against host *AND* path.")
-	aMaxAllowedSize     = flag.Int("max-allowed-size", 0, "Restrict maximum size of http image source (in bytes)")
+	aMaxAllowedSize     = flag.Int("max-allowed-size", 0, "Limit uploaded and remote image sizes in bytes; 0 defaults to 64 MiB for uploads and remote GETs")
 	aKey                = flag.String("key", "", "Define API key for authorization")
 	aMount              = flag.String("mount", "", "Mount server local directory")
 	aCertFile           = flag.String("certfile", "", "TLS certificate file path")
@@ -93,7 +92,7 @@ Options:
   -enable-url-signature      Enable URL signature (URL-safe Base64-encoded HMAC digest) [default: false]
   -url-signature-key         The URL signature key (32 characters minimum)
   -allowed-origins <urls>    Restrict remote image source processing to certain origins (separated by commas)
-  -max-allowed-size <bytes>  Restrict maximum size of http image source (in bytes)
+  -max-allowed-size <bytes>  Limit uploaded and remote image sources in bytes; 0 defaults to 64 MiB for uploads and remote GETs
   -certfile <path>           TLS certificate file path
   -keyfile <path>            TLS private key file path
   -authorization <value>     Defines a constant Authorization header value passed to all the image source servers. -enable-url-source flag must be defined. This overwrites authorization headers forwarding behavior via X-Forward-Authorization
@@ -114,7 +113,7 @@ type URLSignature struct {
 
 func main() {
 	flag.Usage = func() {
-		_, _ = fmt.Fprint(os.Stderr, usage, Version, runtime.NumCPU())
+		_, _ = fmt.Fprintf(os.Stderr, usage, Version, runtime.NumCPU())
 	}
 	flag.Parse()
 
@@ -186,7 +185,7 @@ func main() {
 
 	// Read placeholder image, if required
 	if *aPlaceholder != "" {
-		buf, err := ioutil.ReadFile(*aPlaceholder)
+		buf, err := os.ReadFile(*aPlaceholder)
 		if err != nil {
 			exitWithError("cannot start the server: %s", err)
 		}

@@ -43,6 +43,10 @@ func ImageType(name string) bimg.ImageType {
 		return bimg.TIFF
 	case "gif":
 		return bimg.GIF
+	case "heif":
+		return bimg.HEIF
+	case "avif":
+		return bimg.AVIF
 	case "svg":
 		return bimg.SVG
 	case "pdf":
@@ -63,6 +67,10 @@ func GetImageMimeType(code bimg.ImageType) string {
 		return "image/tiff"
 	case bimg.GIF:
 		return "image/gif"
+	case bimg.HEIF:
+		return "image/heif"
+	case bimg.AVIF:
+		return "image/avif"
 	case bimg.SVG:
 		return "image/svg+xml"
 	case bimg.PDF:

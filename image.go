@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
-	"io/ioutil"
 	"math"
 	"net/http"
+	"strings"
 
 	"github.com/h2non/bimg"
 )
@@ -154,7 +153,7 @@ func Fit(buf []byte, o ImageOptions) (Image, error) {
 
 // calculateDestinationFitDimension calculates the fit area based on the image and desired fit dimensions
 func calculateDestinationFitDimension(imageWidth, imageHeight, fitWidth, fitHeight int) (int, int) {
-	if imageWidth*fitHeight > fitWidth*imageHeight {
+	if int64(imageWidth)*int64(fitHeight) > int64(fitWidth)*int64(imageHeight) {
 		// constrained by width
 		fitHeight = int(math.Round(float64(fitWidth) * float64(imageHeight) / float64(imageWidth)))
 	} else {
@@ -331,7 +330,7 @@ func WatermarkImage(buf []byte, o ImageOptions) (Image, error) {
 	if o.Image == "" {
 		return Image{}, NewError("Missing required param: image", http.StatusBadRequest)
 	}
-	client := http.Client{Transport: o.origins}
+	client := http.Client{Transport: o.origins, Timeout: remoteFetchTimeout}
 	response, err := client.Get(o.Image)
 	if err != nil {
 		return Image{}, NewError(fmt.Sprintf("Unable to retrieve watermark image. %s", o.Image), http.StatusBadRequest)
@@ -342,7 +341,7 @@ func WatermarkImage(buf []byte, o ImageOptions) (Image, error) {
 
 	bodyReader := io.LimitReader(response.Body, 1e6)
 
-	imageBuf, err := ioutil.ReadAll(bodyReader)
+	imageBuf, err := io.ReadAll(bodyReader)
 	if len(imageBuf) == 0 {
 		errMessage := "Unable to read watermark image"
 
@@ -351,6 +350,13 @@ func WatermarkImage(buf []byte, o ImageOptions) (Image, error) {
 		}
 
 		return Image{}, NewError(errMessage, http.StatusBadRequest)
+	}
+	width, height, err := imageDimensions(imageBuf)
+	if err != nil {
+		return Image{}, err
+	}
+	if exceedsPixelLimit(width, height) {
+		return Image{}, NewError(fmt.Sprintf("Watermark image exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
 	}
 
 	opts := BimgOptions(o)
@@ -398,26 +404,25 @@ func Pipeline(buf []byte, o ImageOptions) (Image, error) {
 		o.Operations[i] = operation
 	}
 
-	var image Image
-	var err error
-
 	// Reduce image by running multiple operations
-	image = Image{Body: buf}
+	image := Image{Body: buf}
+	succeeded := false
 	for _, operation := range o.Operations {
 		var curImage Image
-		curImage, err = operation.Operation(image.Body, operation.ImageOptions)
+		curImage, err := operation.Operation(image.Body, operation.ImageOptions)
 		if err != nil && !operation.IgnoreFailure {
 			return Image{}, err
 		}
-		if operation.IgnoreFailure {
-			err = nil
-		}
 		if err == nil {
 			image = curImage
+			succeeded = true
 		}
 	}
 
-	return image, err
+	if !succeeded {
+		return Image{}, NewError("No pipeline operation succeeded", http.StatusBadRequest)
+	}
+	return image, nil
 }
 
 func Process(buf []byte, opts bimg.Options) (out Image, err error) {
@@ -435,6 +440,10 @@ func Process(buf []byte, opts bimg.Options) (out Image, err error) {
 		}
 	}()
 
+	if err := checkImageSize(buf, opts); err != nil {
+		return Image{}, err
+	}
+
 	// Resize image via bimg
 	ibuf, err := bimg.Resize(buf, opts)
 
@@ -451,4 +460,85 @@ func Process(buf []byte, opts bimg.Options) (out Image, err error) {
 
 	mime := GetImageMimeType(bimg.DetermineImageType(ibuf))
 	return Image{Body: ibuf, Mime: mime}, nil
+}
+
+func checkImageSize(buf []byte, opts bimg.Options) error {
+	inputWidth, inputHeight, err := imageDimensions(buf)
+	if err != nil {
+		return err
+	}
+	if exceedsPixelLimit(inputWidth, inputHeight) {
+		return NewError(fmt.Sprintf("Image input exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
+	}
+
+	width, height, err := estimateImageOutputDimensions(inputWidth, inputHeight, opts)
+	if err != nil {
+		return NewError(err.Error(), http.StatusBadRequest)
+	}
+	if opts.Zoom > 0 {
+		scale := int64(opts.Zoom) + 1
+		if width > math.MaxInt64/scale || height > math.MaxInt64/scale {
+			return NewError(fmt.Sprintf("Image output exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
+		}
+		width *= scale
+		height *= scale
+	}
+	if exceedsPixelLimit(width, height) {
+		return NewError(fmt.Sprintf("Image output exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
+	}
+	return nil
+}
+
+func estimateImageOutputDimensions(inputWidth, inputHeight int64, opts bimg.Options) (int64, int64, error) {
+	baseWidth, baseHeight := inputWidth, inputHeight
+	if opts.AreaWidth > 0 && opts.AreaHeight > 0 {
+		baseWidth = int64(opts.AreaWidth)
+		baseHeight = int64(opts.AreaHeight)
+	}
+
+	width, height := int64(opts.Width), int64(opts.Height)
+	if width < 0 || height < 0 {
+		return 0, 0, fmt.Errorf("Image output dimensions must not be negative")
+	}
+	var err error
+	switch {
+	case width == 0 && height == 0:
+		width, height = baseWidth, baseHeight
+	case width == 0:
+		if baseWidth == 0 || baseHeight == 0 {
+			return 0, 0, fmt.Errorf("cannot estimate image output with zero base dimensions")
+		}
+		width, err = ceilDimension(baseWidth, height, baseHeight)
+		if err != nil {
+			return 0, 0, fmt.Errorf("Image output dimensions exceed the supported range")
+		}
+	case height == 0:
+		if baseWidth == 0 || baseHeight == 0 {
+			return 0, 0, fmt.Errorf("cannot estimate image output with zero base dimensions")
+		}
+		height, err = ceilDimension(baseHeight, width, baseWidth)
+		if err != nil {
+			return 0, 0, fmt.Errorf("Image output dimensions exceed the supported range")
+		}
+	}
+	return width, height, nil
+}
+
+func ceilDimension(base, requested, denominator int64) (int64, error) {
+	if base < 0 || requested < 0 || denominator <= 0 {
+		return 0, fmt.Errorf("invalid image dimensions")
+	}
+	if requested != 0 && base > math.MaxInt64/requested {
+		return 0, fmt.Errorf("image dimensions overflow")
+	}
+	product := base * requested
+	dimension := product / denominator
+	if product%denominator != 0 {
+		dimension++
+	}
+	return dimension, nil
+}
+
+func exceedsPixelLimit(width, height int64) bool {
+	return width < 0 || height < 0 || (width != 0 && height > maxImagePixels/width)
 }
