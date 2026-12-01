@@ -94,7 +94,8 @@ RUN DEBIAN_FRONTEND=noninteractive \
   apt-get install --no-install-recommends -y \
   ca-certificates libglib2.0-0t64 libjpeg62-turbo libspng0 \
   libwebp7 libwebpmux3 libwebpdemux2 libcgif0 libtiff6 libexif12 \
-  liblcms2-2 libheif1 libimagequant0 liborc-0.4-0 libexpat1 \
+  liblcms2-2 libheif1 libheif-plugin-libde265 libheif-plugin-x265 \
+  libimagequant0 liborc-0.4-0 libexpat1 \
   libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 && \
   apt-get autoremove -y && \
   apt-get autoclean && \
