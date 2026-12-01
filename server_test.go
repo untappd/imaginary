@@ -274,15 +274,15 @@ func TestFit(t *testing.T) {
 }
 
 func TestRemoteHTTPSource(t *testing.T) {
-	opts := ServerOptions{EnableURLSource: true}
-	fn := ImageMiddleware(opts)(Crop)
-	LoadSources(opts)
 
 	tsImage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		buf, _ := ioutil.ReadFile("testdata/large.jpg")
 		_, _ = w.Write(buf)
 	}))
 	defer tsImage.Close()
+	opts := ServerOptions{EnableURLSource: true, AllowedOrigins: parseOrigins(tsImage.URL)}
+	fn := ImageMiddleware(opts)(Crop)
+	LoadSources(opts)
 
 	ts := httptest.NewServer(fn)
 	url := ts.URL + "?width=200&height=200&url=" + tsImage.URL
@@ -315,14 +315,14 @@ func TestRemoteHTTPSource(t *testing.T) {
 }
 
 func TestInvalidRemoteHTTPSource(t *testing.T) {
-	opts := ServerOptions{EnableURLSource: true}
-	fn := ImageMiddleware(opts)(Crop)
-	LoadSources(opts)
 
 	tsImage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(400)
 	}))
 	defer tsImage.Close()
+	opts := ServerOptions{EnableURLSource: true, AllowedOrigins: parseOrigins(tsImage.URL)}
+	fn := ImageMiddleware(opts)(Crop)
+	LoadSources(opts)
 
 	ts := httptest.NewServer(fn)
 	url := ts.URL + "?width=200&height=200&url=" + tsImage.URL
@@ -334,6 +334,18 @@ func TestInvalidRemoteHTTPSource(t *testing.T) {
 	}
 	if res.StatusCode != 400 {
 		t.Fatalf("Invalid response status: %d", res.StatusCode)
+	}
+}
+
+func TestFileSourceRequiresMount(t *testing.T) {
+	handler := ImageMiddleware(ServerOptions{EnableURLSource: true})(Crop)
+	for _, query := range []string{"file=testdata/large.jpg", "file=missing.jpg", "file=&url=http://example.invalid"} {
+		req := httptest.NewRequest(http.MethodGet, "/crop?"+query, nil)
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != http.StatusBadRequest || resp.Body.String() != string(ErrInvalidFilePath.JSON()) {
+			t.Errorf("%s: got %d %s", query, resp.Code, resp.Body.String())
+		}
 	}
 }
 

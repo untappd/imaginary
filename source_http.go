@@ -29,6 +29,9 @@ func (s *HTTPImageSource) GetImage(req *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, ErrInvalidImageURL
 	}
+	if u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, ErrInvalidImageURL
+	}
 	if shouldRestrictOrigin(u, s.Config.AllowedOrigins) {
 		return nil, fmt.Errorf("not allowed remote URL origin: %s%s", u.Host, u.Path)
 	}
@@ -36,10 +39,11 @@ func (s *HTTPImageSource) GetImage(req *http.Request) ([]byte, error) {
 }
 
 func (s *HTTPImageSource) fetchImage(url *url.URL, ireq *http.Request) ([]byte, error) {
+	client := http.Client{Transport: imageOrigins(s.Config.AllowedOrigins)}
 	// Check remote image size by fetching HTTP Headers
 	if s.Config.MaxAllowedSize > 0 {
 		req := newHTTPRequest(s, ireq, http.MethodHead, url)
-		res, err := http.DefaultClient.Do(req)
+		res, err := client.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("error fetching remote http image headers: %v", err)
 		}
@@ -56,7 +60,7 @@ func (s *HTTPImageSource) fetchImage(url *url.URL, ireq *http.Request) ([]byte, 
 
 	// Perform the request using the default client
 	req := newHTTPRequest(s, ireq, http.MethodGet, url)
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("error fetching remote http image: %v", err)
 	}
@@ -128,7 +132,7 @@ func shouldRestrictOrigin(url *url.URL, origins []*url.URL) bool {
 			}
 		}
 
-		if origin.Host[0:2] == "*." {
+		if strings.HasPrefix(origin.Host, "*.") {
 			// Testing if "*.example.org" matches "example.org"
 			if url.Host == origin.Host[2:] {
 				if strings.HasPrefix(url.Path, origin.Path) {

@@ -601,27 +601,12 @@ Example response:
 }
 ```
 
+Remote image requests, including redirects and watermark images, must match the configured origin allowlist. Imaginary rejects ambiguous numeric hostnames and blocks connections to private or local addresses unless their literal IP origin is explicitly configured. Public image connections are made directly so the service can validate the destination address.
+
 #### GET /health
 Content-Type: `application/json`
 
-Provides some useful statistics about the server stats with the following structure:
-
-- **uptime** `number` - Server process uptime in seconds.
-- **allocatedMemory** `number` - Currently allocated memory in megabytes.
-- **totalAllocatedMemory** `number` - Total allocated memory over the time in megabytes.
-- **goroutines** `number` - Number of running goroutines.
-- **cpus** `number` - Number of used CPU cores.
-
-Example response:
-```json
-{
-  "uptime": 1293,
-  "allocatedMemory": 5.31,
-  "totalAllocatedMemory": 34.3,
-  "goroutines": 19,
-  "cpus": 8
-}
-```
+Returns HTTP 200 with `{"status":"ok"}` while the server is running.
 
 #### GET /form
 Content Type: `text/html`
