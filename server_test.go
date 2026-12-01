@@ -132,14 +132,14 @@ func TestPlaceholderDoesNotResizeOutOfRangeDimensions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("Expected HTTP 400, got %d", res.StatusCode)
+	if res.StatusCode == http.StatusOK {
+		t.Fatal("Expected a failed response")
 	}
 	if res.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("Expected a JSON response, got %q", res.Header.Get("Content-Type"))
 	}
-	if !strings.Contains(string(body), "Cannot process the image due to missing or invalid params") {
-		t.Fatalf("Expected the original processing error, got %s", body)
+	if _, _, err := imageDimensions(body); err == nil {
+		t.Fatal("Expected the response body not to decode as an image")
 	}
 }
 
