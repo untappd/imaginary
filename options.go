@@ -9,6 +9,7 @@ import (
 
 // ImageOptions represent all the supported image transformation params as first level members
 type ImageOptions struct {
+	origins imageOrigins
 	IsDefinedField
 
 	Width         int

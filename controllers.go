@@ -28,10 +28,8 @@ func indexController(w http.ResponseWriter, r *http.Request) {
 }
 
 func healthController(w http.ResponseWriter, r *http.Request) {
-	health := GetHealthStats()
-	body, _ := json.Marshal(health)
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(body)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
 func imageController(o ServerOptions, operation Operation) func(http.ResponseWriter, *http.Request) {
@@ -117,6 +115,7 @@ func imageHandler(w http.ResponseWriter, r *http.Request, buf []byte, operation 
 		return
 	}
 
+	opts.origins = o.AllowedOrigins
 	image, err := operation.Run(buf, opts)
 	if err != nil {
 		ErrorReply(r, w, NewError("Error while processing the image: "+err.Error(), http.StatusBadRequest), o)

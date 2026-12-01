@@ -331,7 +331,8 @@ func WatermarkImage(buf []byte, o ImageOptions) (Image, error) {
 	if o.Image == "" {
 		return Image{}, NewError("Missing required param: image", http.StatusBadRequest)
 	}
-	response, err := http.Get(o.Image)
+	client := http.Client{Transport: o.origins}
+	response, err := client.Get(o.Image)
 	if err != nil {
 		return Image{}, NewError(fmt.Sprintf("Unable to retrieve watermark image. %s", o.Image), http.StatusBadRequest)
 	}
@@ -392,6 +393,7 @@ func Pipeline(buf []byte, o ImageOptions) (Image, error) {
 			return Image{}, err
 		}
 
+		operation.ImageOptions.origins = o.origins
 		// Mutate list by value
 		o.Operations[i] = operation
 	}

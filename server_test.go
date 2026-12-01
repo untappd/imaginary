@@ -274,15 +274,15 @@ func TestFit(t *testing.T) {
 }
 
 func TestRemoteHTTPSource(t *testing.T) {
-	opts := ServerOptions{EnableURLSource: true}
-	fn := ImageMiddleware(opts)(Crop)
-	LoadSources(opts)
 
 	tsImage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		buf, _ := ioutil.ReadFile("testdata/large.jpg")
 		_, _ = w.Write(buf)
 	}))
 	defer tsImage.Close()
+	opts := ServerOptions{EnableURLSource: true, AllowedOrigins: parseOrigins(tsImage.URL)}
+	fn := ImageMiddleware(opts)(Crop)
+	LoadSources(opts)
 
 	ts := httptest.NewServer(fn)
 	url := ts.URL + "?width=200&height=200&url=" + tsImage.URL
@@ -315,14 +315,14 @@ func TestRemoteHTTPSource(t *testing.T) {
 }
 
 func TestInvalidRemoteHTTPSource(t *testing.T) {
-	opts := ServerOptions{EnableURLSource: true}
-	fn := ImageMiddleware(opts)(Crop)
-	LoadSources(opts)
 
 	tsImage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(400)
 	}))
 	defer tsImage.Close()
+	opts := ServerOptions{EnableURLSource: true, AllowedOrigins: parseOrigins(tsImage.URL)}
+	fn := ImageMiddleware(opts)(Crop)
+	LoadSources(opts)
 
 	ts := httptest.NewServer(fn)
 	url := ts.URL + "?width=200&height=200&url=" + tsImage.URL

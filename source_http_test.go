@@ -21,7 +21,7 @@ func TestHttpImageSource(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	source := NewHTTPImageSource(&SourceConfig{})
+	source := NewHTTPImageSource(&SourceConfig{AllowedOrigins: parseOrigins(ts.URL)})
 	fakeHandler := func(w http.ResponseWriter, r *http.Request) {
 		if !source.Matches(r) {
 			t.Fatal("Cannot match the request")
@@ -250,7 +250,7 @@ func TestHttpImageSourceError(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	source := NewHTTPImageSource(&SourceConfig{})
+	source := NewHTTPImageSource(&SourceConfig{AllowedOrigins: parseOrigins(ts.URL)})
 	fakeHandler := func(w http.ResponseWriter, r *http.Request) {
 		if !source.Matches(r) {
 			t.Fatal("Cannot match the request")
@@ -278,6 +278,7 @@ func TestHttpImageSourceExceedsMaximumAllowedLength(t *testing.T) {
 	defer ts.Close()
 
 	source := NewHTTPImageSource(&SourceConfig{
+		AllowedOrigins: parseOrigins(ts.URL),
 		MaxAllowedSize: 1023,
 	})
 	fakeHandler := func(w http.ResponseWriter, r *http.Request) {
