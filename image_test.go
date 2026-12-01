@@ -142,6 +142,24 @@ func TestImagePipelineOperations(t *testing.T) {
 	}
 }
 
+func TestImageDimensions(t *testing.T) {
+	buf, err := io.ReadAll(readFile("large.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	width, height, err := imageDimensions(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if width <= 0 || height <= 0 {
+		t.Fatalf("Expected positive image dimensions, got %dx%d", width, height)
+	}
+
+	if _, _, err := imageDimensions([]byte("invalid image")); err == nil {
+		t.Fatal("Expected invalid image buffer to fail")
+	}
+}
+
 func TestImagePipelineAllIgnoredOperationsFail(t *testing.T) {
 	buf, err := io.ReadAll(readFile("large.jpg"))
 	if err != nil {

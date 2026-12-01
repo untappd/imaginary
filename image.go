@@ -351,11 +351,11 @@ func WatermarkImage(buf []byte, o ImageOptions) (Image, error) {
 
 		return Image{}, NewError(errMessage, http.StatusBadRequest)
 	}
-	metadata, err := bimg.Metadata(imageBuf)
+	width, height, err := imageDimensions(imageBuf)
 	if err != nil {
 		return Image{}, err
 	}
-	if exceedsPixelLimit(int64(metadata.Size.Width), int64(metadata.Size.Height)) {
+	if exceedsPixelLimit(width, height) {
 		return Image{}, NewError(fmt.Sprintf("Watermark image exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
 	}
 
@@ -463,12 +463,10 @@ func Process(buf []byte, opts bimg.Options) (out Image, err error) {
 }
 
 func checkImageSize(buf []byte, opts bimg.Options) error {
-	metadata, err := bimg.Metadata(buf)
+	inputWidth, inputHeight, err := imageDimensions(buf)
 	if err != nil {
 		return err
 	}
-	inputWidth := int64(metadata.Size.Width)
-	inputHeight := int64(metadata.Size.Height)
 	if exceedsPixelLimit(inputWidth, inputHeight) {
 		return NewError(fmt.Sprintf("Image input exceeds maximum allowed %d pixels", maxImagePixels), http.StatusBadRequest)
 	}
