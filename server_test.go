@@ -115,14 +115,18 @@ func TestResize(t *testing.T) {
 }
 
 func TestPlaceholderDoesNotResizeOutOfRangeDimensions(t *testing.T) {
+	placeholder, err := io.ReadAll(readFile("imaginary.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	options := ServerOptions{
 		EnablePlaceholder: true,
-		PlaceholderImage:  []byte("invalid placeholder"),
+		PlaceholderImage:  placeholder,
 	}
 	ts := httptest.NewServer(ImageMiddleware(options)(Resize))
 	defer ts.Close()
 
-	res, err := http.Post(ts.URL+"/resize?width=100000&height=100000", "image/jpeg", bytes.NewReader([]byte("not an image")))
+	res, err := http.Post(ts.URL+"/resize?width=20000&height=1", "image/jpeg", bytes.NewReader([]byte("not an image")))
 	if err != nil {
 		t.Fatal(err)
 	}
